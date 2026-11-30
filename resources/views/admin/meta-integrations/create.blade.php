@@ -34,8 +34,19 @@
                 <div class="form-row">
                     <div class="form-group col-md-6">
                         <label>Facebook Page ID</label>
-                        <input type="text" name="page_id" class="form-control"
-                               value="{{ old('page_id') }}" required>
+                        <!-- <input type="text" name="page_id" class="form-control"
+                               value="{{ old('page_id') }}" required> -->
+                        <select name="page_id" id="page_id" class="form-control" required>
+                            <option value="">-- Select Facebook Page --</option>
+                            <option value="1291399444048509" {{ old('page_id') == '1291399444048509' ? 'selected' : '' }}>BaseCamp Digital Academy</option>
+                            <option value="957454124118846" {{ old('page_id') == '957454124118846' ? 'selected' : '' }}>Autocafe</option>
+                            <option value="674626882396398" {{ old('page_id') == '674626882396398' ? 'selected' : '' }}>College Updates</option>
+                            <option value="527710170426700" {{ old('page_id') == '527710170426700' ? 'selected' : '' }}>Automobiles Review</option>
+                            <option value="456117317592553" {{ old('page_id') == '456117317592553' ? 'selected' : '' }}>Find My Car</option>
+                            <option value="210242035506307" {{ old('page_id') == '210242035506307' ? 'selected' : '' }}>My Life Policy Official</option>
+                            <option value="106034389181255" {{ old('page_id') == '106034389181255' ? 'selected' : '' }}>Policy Lelo</option>
+                            <option value="102929925598509" {{ old('page_id') == '102929925598509' ? 'selected' : '' }}>Azaad Goal</option>
+                        </select>
                     </div>
                     <div class="form-group col-md-6">
                         <label>Lead Form ID (optional)</label>

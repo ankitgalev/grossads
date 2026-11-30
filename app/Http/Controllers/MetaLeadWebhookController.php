@@ -341,7 +341,8 @@ class MetaLeadWebhookController extends Controller
                 $fieldData[$fieldName] = is_array($values) ? implode(', ', array_map('strval', $values)) : (string) $values;
             }
 
-            DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog) {
+            //DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog) {
+            DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog, $formId) {
                 $lead = Lead::where('lead_reference', '【entity-META¦canonical_name=Meta】-' . $metaLeadId)->first();
                 if (!$lead) {
                     $lead = new Lead();
@@ -355,29 +356,120 @@ class MetaLeadWebhookController extends Controller
                     $lead->submitted_at = !empty($metaData['created_time']) ? Carbon::parse($metaData['created_time']) : Carbon::now();
                     $lead->save();
                 }
+                // Check whether the incoming Form ID mismatches the configured Form ID
+                $formMismatch = !empty($integration->form_id)
+                    && (string) $integration->form_id !== (string) $formId;
 
+                if ($formMismatch) {
+                    $lead->is_junk = true;
+                    $lead->junk_remark = 'Meta Form ID mismatch. Received Form ID: '
+                        . ($formId ?: 'Not provided')
+                        . ', Configured Form ID: '
+                        . $integration->form_id;
+
+                    $lead->save();
+
+                    Log::channel('meta_leads')->warning('META LEAD MARKED AS JUNK - FORM ID MISMATCH', [
+                        'meta_lead_id' => $metaLeadId,
+                        'page_id' => $pageId,
+                        'received_form_id' => $formId,
+                        'configured_form_id' => $integration->form_id,
+                        'grossads_lead_id' => $lead->id,
+                    ]);
+                }
+                // $fields = $campaign->fields()->get();
+                // foreach ($fields as $campaignField) {
+                //     $candidateKeys = [
+                //         $this->normaliseKey($campaignField->field_key),
+                //         $this->normaliseKey($campaignField->field_name),
+                //     ];
+                //     $aliases = [
+                //         'name' => ['fullname', 'full_name', 'name'], 'fullname' => ['fullname', 'full_name', 'name'],
+                //         'email' => ['email', 'emailaddress'], 'phone' => ['phone', 'phonenumber', 'mobile', 'mobilephone'],
+                //         'mobile' => ['mobile', 'phonenumber', 'phone', 'mobilephone'],
+                //     ];
+                //     foreach ($candidateKeys as $ck) { if (isset($aliases[$ck])) $candidateKeys = array_merge($candidateKeys, $aliases[$ck]); }
+                //     $candidateKeys = array_unique($candidateKeys);
+                //     $matchedValue = null; $found = false;
+                //     foreach ($candidateKeys as $key) {
+                //         if ($key !== '' && array_key_exists($key, $fieldData)) { $matchedValue = $fieldData[$key]; $found = true; break; }
+                //     }
+                //     if (!$found) continue;
+                //     $leadValue = LeadValue::firstOrNew(['lead_id' => $lead->id, 'campaign_field_id' => $campaignField->id]);
+                //     $leadValue->field_value = $matchedValue;
+                //     $leadValue->save();
+                // }
+                // $existingLog->lead_id = $lead->id;
+                // $existingLog->status = 'processed';
+                // $existingLog->error_message = null;
+                // $existingLog->save();
                 $fields = $campaign->fields()->get();
+                $matchedValues = [];
+
                 foreach ($fields as $campaignField) {
                     $candidateKeys = [
                         $this->normaliseKey($campaignField->field_key),
                         $this->normaliseKey($campaignField->field_name),
                     ];
+
                     $aliases = [
-                        'name' => ['fullname', 'full_name', 'name'], 'fullname' => ['fullname', 'full_name', 'name'],
-                        'email' => ['email', 'emailaddress'], 'phone' => ['phone', 'phonenumber', 'mobile', 'mobilephone'],
+                        'name' => ['fullname', 'full_name', 'name'],
+                        'fullname' => ['fullname', 'full_name', 'name'],
+                        'email' => ['email', 'emailaddress'],
+                        'phone' => ['phone', 'phonenumber', 'mobile', 'mobilephone'],
                         'mobile' => ['mobile', 'phonenumber', 'phone', 'mobilephone'],
                     ];
-                    foreach ($candidateKeys as $ck) { if (isset($aliases[$ck])) $candidateKeys = array_merge($candidateKeys, $aliases[$ck]); }
-                    $candidateKeys = array_unique($candidateKeys);
-                    $matchedValue = null; $found = false;
-                    foreach ($candidateKeys as $key) {
-                        if ($key !== '' && array_key_exists($key, $fieldData)) { $matchedValue = $fieldData[$key]; $found = true; break; }
+
+                    foreach ($candidateKeys as $ck) {
+                        if (isset($aliases[$ck])) {
+                            $candidateKeys = array_merge($candidateKeys, $aliases[$ck]);
+                        }
                     }
-                    if (!$found) continue;
-                    $leadValue = LeadValue::firstOrNew(['lead_id' => $lead->id, 'campaign_field_id' => $campaignField->id]);
+
+                    $candidateKeys = array_unique($candidateKeys);
+                    $matchedValue = null;
+                    $found = false;
+
+                    foreach ($candidateKeys as $key) {
+                        if ($key !== '' && array_key_exists($key, $fieldData)) {
+                            $matchedValue = $fieldData[$key];
+                            $found = true;
+                            break;
+                        }
+                    }
+
+                    if (!$found) {
+                        continue;
+                    }
+
+                    $matchedValues[] = [
+                        'campaign_field_id' => $campaignField->id,
+                        'field_key' => $this->normaliseKey($campaignField->field_key),
+                        'field_name' => $this->normaliseKey($campaignField->field_name),
+                        'field_type' => strtolower((string) (
+                            $campaignField->field_type ?? $campaignField->type ?? ''
+                        )),
+                        'value' => trim((string) $matchedValue),
+                    ];
+
+                    $leadValue = LeadValue::firstOrNew([
+                        'lead_id' => $lead->id,
+                        'campaign_field_id' => $campaignField->id,
+                    ]);
+
                     $leadValue->field_value = $matchedValue;
                     $leadValue->save();
                 }
+
+                // Duplicate and junk detection + Form ID mismatch
+                $this->applyMetaLeadQualityChecks(
+                    $lead,
+                    $campaign,
+                    $matchedValues,
+                    $formId,
+                    $integration->form_id
+                );
+
                 $existingLog->lead_id = $lead->id;
                 $existingLog->status = 'processed';
                 $existingLog->error_message = null;
@@ -403,6 +495,212 @@ class MetaLeadWebhookController extends Controller
     private function normaliseKey($value)
     {
         return strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $value));
+    }
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        private function applyMetaLeadQualityChecks(Lead $lead,$campaign,array $matchedValues,$receivedFormId,$configuredFormId) {
+        $junkReasons = [];
+
+        // 1. Form ID mismatch
+        if (
+            !empty($configuredFormId) &&
+            (string) $configuredFormId !== (string) $receivedFormId
+        ) {
+            $junkReasons[] = 'Meta Form ID mismatch. Received: '
+                . ($receivedFormId ?: 'Not provided')
+                . ', Configured: ' . $configuredFormId;
+        }
+
+        // 2. Duplicate detection: same campaign, last 90 days
+        $recentLeadIds = Lead::where('campaign_id', $campaign->id)
+            ->where('id', '!=', $lead->id)
+            ->where('created_at', '>=', now()->subDays(90))
+            ->pluck('id');
+
+        if ($recentLeadIds->isNotEmpty()) {
+            foreach ($matchedValues as $item) {
+                $fieldKey = $item['field_key'];
+                $fieldName = $item['field_name'];
+                $fieldType = $item['field_type'];
+                $value = trim($item['value']);
+
+                if ($value === '') {
+                    continue;
+                }
+
+                $isPhone = $fieldType === 'phone'
+                    || str_contains($fieldKey, 'phone')
+                    || str_contains($fieldKey, 'mobile')
+                    || str_contains($fieldName, 'phone')
+                    || str_contains($fieldName, 'mobile');
+
+                $isEmail = $fieldType === 'email'
+                    || str_contains($fieldKey, 'email')
+                    || str_contains($fieldName, 'email');
+
+                if (!$isPhone && !$isEmail) {
+                    continue;
+                }
+
+                $normalizedValue = $isPhone
+                    ? preg_replace('/\D+/', '', $value)
+                    : strtolower(trim($value));
+
+                if ($normalizedValue === '') {
+                    continue;
+                }
+
+                $existingValues = LeadValue::where(
+                        'campaign_field_id',
+                        $item['campaign_field_id']
+                    )
+                    ->whereIn('lead_id', $recentLeadIds)
+                    ->get();
+
+                foreach ($existingValues as $existingValue) {
+                    $oldValue = trim((string) $existingValue->field_value);
+
+                    $oldNormalized = $isPhone
+                        ? preg_replace('/\D+/', '', $oldValue)
+                        : strtolower($oldValue);
+
+                    if (
+                        $oldNormalized !== '' &&
+                        $oldNormalized === $normalizedValue
+                    ) {
+                        $lead->is_duplicate = true;
+                        $lead->duplicate_of_lead_id = $existingValue->lead_id;
+                        $lead->duplicate_remark =
+                            'Duplicate ' . ($isPhone ? 'phone' : 'email')
+                            . ' matched within the same campaign in the last 90 days.';
+
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        // 3. Junk detection
+        $suspiciousDomains = [
+            'example.com',
+            'test.com',
+            'fake.com',
+            'mailinator.com',
+        ];
+
+        foreach ($matchedValues as $item) {
+            $value = trim($item['value']);
+
+            if ($value === '') {
+                continue;
+            }
+
+            $fieldKey = $item['field_key'];
+            $fieldName = $item['field_name'];
+            $fieldType = $item['field_type'];
+
+            $isPhone = $fieldType === 'phone'
+                || str_contains($fieldKey, 'phone')
+                || str_contains($fieldKey, 'mobile')
+                || str_contains($fieldName, 'phone')
+                || str_contains($fieldName, 'mobile');
+
+            $isEmail = $fieldType === 'email'
+                || str_contains($fieldKey, 'email')
+                || str_contains($fieldName, 'email');
+
+            // Invalid phone
+            if ($isPhone) {
+                $digits = preg_replace('/\D+/', '', $value);
+
+                if (strlen($digits) < 10 || strlen($digits) > 15) {
+                    $junkReasons[] = 'Invalid phone number';
+                }
+            }
+
+            // Invalid or suspicious email
+            if ($isEmail) {
+                if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
+                    $junkReasons[] = 'Invalid or suspicious email';
+                } else {
+                    $domain = strtolower(substr(strrchr($value, '@'), 1));
+
+                    if (in_array($domain, $suspiciousDomains, true)) {
+                        $junkReasons[] = 'Invalid or suspicious email';
+                    }
+                }
+            }
+
+            // Test/demo/fake values
+            if (preg_match(
+                '/test|testing|demo|dummy|fake|sample|asdf|qwerty/i',
+                $value
+            )) {
+                $junkReasons[] = 'Test or demo data detected';
+            }
+
+            // Suspicious random text
+            $isTextField = in_array($fieldType, ['text', 'textarea'], true);
+
+            if (
+                $isTextField &&
+                strlen($value) >= 12 &&
+                strpos($value, ' ') === false &&
+                !preg_match('/[aeiou]/i', $value)
+            ) {
+                $junkReasons[] = 'Suspicious random text detected';
+            }
+        }
+
+        // 4. Save flags and reasons
+        $junkReasons = array_values(array_unique($junkReasons));
+
+        if (!empty($junkReasons)) {
+            $lead->is_junk = true;
+
+            $existingRemark = trim((string) $lead->junk_remark);
+
+            if ($existingRemark !== '') {
+                $junkReasons[] = $existingRemark;
+                $junkReasons = array_values(array_unique($junkReasons));
+            }
+
+            $lead->junk_remark = implode(', ', $junkReasons);
+        }
+
+        $lead->save();
     }
 }
 // namespace App\Http\Controllers;
