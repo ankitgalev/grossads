@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use App\Services\AdvertiserLeadDeliveryService;
 use Throwable;
 
 class MetaLeadWebhookController extends Controller
@@ -342,7 +343,8 @@ class MetaLeadWebhookController extends Controller
             }
 
             //DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog) {
-            DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog, $formId) {
+            //DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog, $formId) {
+            $lead = DB::transaction(function () use ($integration, $metaLeadId, $metaData, $fieldData, $campaign, $existingLog, $formId) {
                 $lead = Lead::where('lead_reference', '【entity-META¦canonical_name=Meta】-' . $metaLeadId)->first();
                 if (!$lead) {
                     $lead = new Lead();
@@ -496,40 +498,6 @@ class MetaLeadWebhookController extends Controller
     {
         return strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $value));
     }
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         private function applyMetaLeadQualityChecks(Lead $lead,$campaign,array $matchedValues,$receivedFormId,$configuredFormId) {
         $junkReasons = [];
 
