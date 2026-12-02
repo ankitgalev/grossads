@@ -96,11 +96,52 @@ class AdvertiserLeadDeliveryService
     /**
      * Build advertiser API payload using campaign field mapping.
      */
+    // protected function buildPayload(Lead $lead, Campaign $campaign)
+    // {
+    //     $mapping = $campaign->advertiser_field_mapping ?: array();
+
+    //     $payload = array();
+
+    //     foreach ($lead->values as $value) {
+    //         $field = $value->field;
+
+    //         if (!$field) {
+    //             continue;
+    //         }
+
+    //         $sourceKey = $field->field_key;
+
+    //         $destinationKey = isset($mapping[$sourceKey])
+    //             ? $mapping[$sourceKey]
+    //             : $sourceKey;
+
+    //         if ($destinationKey === null || $destinationKey === '') {
+    //             continue;
+    //         }
+
+    //         $payload[$destinationKey] = $value->field_value;
+    //     }
+
+    //     $payload['lead_reference'] = $lead->lead_reference;
+    //     $payload['campaign_id'] = $lead->campaign_id;
+
+    //     return $payload;
+    // }
+
+    /**
+     * Build advertiser API payload using universal JSON template mapping.
+     */
     protected function buildPayload(Lead $lead, Campaign $campaign)
     {
-        $mapping = $campaign->advertiser_field_mapping ?: array();
+        $mapping = $campaign->advertiser_field_mapping;
 
-        $payload = array();
+        // Decode JSON if mapping is stored as a string.
+        if (is_string($mapping)) {
+            $mapping = json_decode($mapping, true);
+        }
+
+        // Collect actual GrossAds lead values.
+        $leadData = array();
 
         foreach ($lead->values as $value) {
             $field = $value->field;
@@ -109,24 +150,66 @@ class AdvertiserLeadDeliveryService
                 continue;
             }
 
-            $sourceKey = $field->field_key;
-
-            $destinationKey = isset($mapping[$sourceKey])
-                ? $mapping[$sourceKey]
-                : $sourceKey;
-
-            if ($destinationKey === null || $destinationKey === '') {
-                continue;
-            }
-
-            $payload[$destinationKey] = $value->field_value;
+            $leadData[$field->field_key] = $value->field_value;
         }
 
-        $payload['lead_reference'] = $lead->lead_reference;
-        $payload['campaign_id'] = $lead->campaign_id;
+        // Additional system fields.
+        $leadData['lead_reference'] = $lead->lead_reference;
+        $leadData['campaign_id'] = $lead->campaign_id;
+        $leadData['id'] = $lead->id;
 
-        return $payload;
+        // If no mapping is configured, use the original lead data.
+        if (!is_array($mapping) || empty($mapping)) {
+            return $leadData;
+        }
+
+        // Recursively replace dynamic placeholders.
+        return $this->resolvePayloadTemplate($mapping, $leadData);
     }
+
+    /**
+     * Resolve placeholders recursively in arrays and strings.
+     *
+     * Example: {{lead.phone_number}}
+     */
+    protected function resolvePayloadTemplate($template, array $leadData)
+    {
+        if (is_array($template)) {
+            $result = array();
+
+            foreach ($template as $key => $value) {
+                $result[$key] = $this->resolvePayloadTemplate(
+                    $value,
+                    $leadData
+                );
+            }
+
+            return $result;
+        }
+
+        if (!is_string($template)) {
+            return $template;
+        }
+
+        // If the complete string is a placeholder, preserve the actual value.
+        if (preg_match('/^\{\{\s*lead\.([a-zA-Z0-9_.-]+)\s*\}\}$/', $template, $matches)) {
+            return isset($leadData[$matches[1]])
+                ? $leadData[$matches[1]]
+                : '';
+        }
+
+        // Replace placeholders embedded inside other strings.
+        return preg_replace_callback(
+            '/\{\{\s*lead\.([a-zA-Z0-9_.-]+)\s*\}\}/',
+            function ($matches) use ($leadData) {
+                return isset($leadData[$matches[1]])
+                    ? (string) $leadData[$matches[1]]
+                    : '';
+            },
+            $template
+        );
+    }
+
 
     /**
      * Send one delivery.

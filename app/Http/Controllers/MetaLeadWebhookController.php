@@ -476,7 +476,27 @@ class MetaLeadWebhookController extends Controller
                 $existingLog->status = 'processed';
                 $existingLog->error_message = null;
                 $existingLog->save();
+                return $lead;
             });
+            // Forward Meta lead to advertiser after database transaction.
+            try {
+                app(AdvertiserLeadDeliveryService::class)
+                    ->createDelivery($lead);
+
+                Log::channel('meta_leads')->info('META ADVERTISER DELIVERY TRIGGERED', [
+                    'lead_id' => $lead->id,
+                    'campaign_id' => $lead->campaign_id,
+                    'lead_status' => $lead->status,
+                ]);
+
+            } catch (Throwable $e) {
+
+                Log::channel('meta_leads')->error('META ADVERTISER DELIVERY FAILED', [
+                    'lead_id' => $lead->id,
+                    'campaign_id' => $lead->campaign_id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
             Log::channel('meta_leads')->info('META LEAD SAVED SUCCESSFULLY', [
                 'meta_lead_id' => $metaLeadId,
                 'grossads_lead_id' => $lead->id ?? null,
