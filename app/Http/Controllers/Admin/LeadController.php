@@ -135,11 +135,18 @@ class LeadController extends Controller
     // Common query for listing and export filters.
     private function filteredLeadsQuery(Request $request)
     {
+        // $query = Lead::with([
+        //     'campaign',
+        //     'publisher',
+        //     'advertiser',
+        //     'values.field'
+        // ]);
         $query = Lead::with([
             'campaign',
             'publisher',
             'advertiser',
-            'values.field'
+            'values.field',
+            'advertiserDelivery'
         ]);
 
         // All / Duplicate / Junk tab filter

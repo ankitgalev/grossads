@@ -230,6 +230,7 @@
                         <th>Campaign</th>
                         <th>Publisher</th>
                         <th>Advertiser</th>
+                        <th>Advertiser API</th>
                         <th>Status</th>
                         <th>Lead Type</th>
                         <th>Submitted</th>
@@ -262,6 +263,35 @@
 
                             <td>
                                 {{ optional($lead->advertiser)->company_name ?? 'N/A' }}
+                            </td>
+                            <td>
+                                @php
+                                    $delivery = $lead->advertiserDelivery;
+                                @endphp
+
+                                @if(!$delivery)
+                                    <span class="badge badge-secondary">Not Sent</span>
+                                @elseif($delivery->status === 'success')
+                                    <span class="badge badge-success">Success</span>
+                                @elseif($delivery->status === 'pending')
+                                    <span class="badge badge-warning">Pending</span>
+                                @elseif($delivery->status === 'processing')
+                                    <span class="badge badge-info">Processing</span>
+                                @elseif($delivery->status === 'failed')
+                                    <span class="badge badge-danger">Failed</span>
+                                @endif
+
+                                @if($delivery && $delivery->last_http_status)
+                                    <br>
+                                    <small>HTTP: {{ $delivery->last_http_status }}</small>
+                                @endif
+
+                                @if($delivery && $delivery->last_error)
+                                    <br>
+                                    <small class="text-danger">
+                                        {{ \Illuminate\Support\Str::limit($delivery->last_error, 60) }}
+                                    </small>
+                                @endif
                             </td>
 
                             <td>
@@ -323,7 +353,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ 8 + $fieldNames->count() }}"
+                            <td colspan="{{ 9 + $fieldNames->count() }}"
                                 class="text-center py-4">
                                 No leads found.
                             </td>

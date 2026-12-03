@@ -136,7 +136,7 @@
 
 </div>
 
-{{-- Recent leads --}}
+<!-- {{-- Recent leads --}}
 <div class="table-card mb-4">
 
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -223,7 +223,7 @@
         </table>
     </div>
 
-</div>
+</div> -->
 
 @endsection
 
