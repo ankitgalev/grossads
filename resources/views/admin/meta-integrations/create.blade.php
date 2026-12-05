@@ -37,7 +37,7 @@
                         <!-- <input type="text" name="page_id" class="form-control"
                                value="{{ old('page_id') }}" required> -->
                         <select name="page_id" id="page_id" class="form-control" required>
-                            <option value="">-- Select Facebook Page --</option>
+                            <option value="">-- Select Facebook Page --</option> 
                             <option value="1291399444048509" {{ old('page_id') == '1291399444048509' ? 'selected' : '' }}>BaseCamp Digital Academy</option>
                             <option value="957454124118846" {{ old('page_id') == '957454124118846' ? 'selected' : '' }}>Autocafe</option>
                             <option value="674626882396398" {{ old('page_id') == '674626882396398' ? 'selected' : '' }}>College Updates</option>
