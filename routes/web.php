@@ -163,7 +163,14 @@ Route::prefix('admin')
             '/campaigns/{campaign}/assign',
             [CampaignPublisherController::class, 'create']
         )->name('campaigns.assign');
+        
 
+
+        Route::get('leads/{id}/edit', [LeadController::class, 'edit'])
+            ->name('leads.edit');
+
+        Route::put('leads/{id}', [LeadController::class, 'update'])
+            ->name('leads.update');
         
         
         Route::post(

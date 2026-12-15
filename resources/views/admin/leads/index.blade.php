@@ -346,8 +346,13 @@
 
                             <td>
                                 <a href="{{ route('admin.leads.show', $lead->id) }}"
-                                   class="btn btn-sm btn-info">
+                                class="btn btn-sm btn-info">
                                     View
+                                </a>
+
+                                <a href="{{ route('admin.leads.edit', $lead->id) }}"
+                                class="btn btn-sm btn-warning">
+                                    Edit
                                 </a>
                             </td>
                         </tr>

@@ -210,6 +210,111 @@ class AdvertiserLeadDeliveryService
         );
     }
 
+    /**
+     * Queue edited lead data for advertiser API through cron.
+     * Reuses the existing unique delivery record for this lead.
+     */
+    public function queueUpdatedLead(Lead $lead)
+    {
+        // Duplicate leads must never be forwarded.
+        if ($lead->is_duplicate) {
+            return array(
+                'success' => false,
+                'message' => 'Duplicate lead advertiser ko send nahi ki ja sakti.'
+            );
+        }
+
+        // Reload latest edited values and campaign configuration.
+        $lead->load([
+            'campaign.fields',
+            'values.field'
+        ]);
+
+        $campaign = $lead->campaign;
+
+        if (!$campaign || !$campaign->advertiser_delivery_enabled) {
+            return array(
+                'success' => false,
+                'message' => 'Is campaign mein Advertiser API enabled nahi hai.'
+            );
+        }
+
+        if (empty($campaign->advertiser_api_url)) {
+            return array(
+                'success' => false,
+                'message' => 'Campaign ki Advertiser API URL missing hai.'
+            );
+        }
+
+        // Build payload using the latest edited lead values.
+        $payload = $this->buildPayload($lead, $campaign);
+
+        $updateDelivery = function () use ($lead, $campaign, $payload) {
+            return DB::transaction(function () use ($lead, $campaign, $payload) {
+
+                $delivery = AdvertiserLeadDelivery::where('lead_id', $lead->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                // Do not overwrite a delivery currently being processed.
+                if ($delivery && $delivery->status === 'processing') {
+                    return null;
+                }
+
+                if (!$delivery) {
+                    $delivery = new AdvertiserLeadDelivery();
+                    $delivery->lead_id = $lead->id;
+                    $delivery->trigger_status = in_array(
+                        $lead->status,
+                        array('new', 'approved', 'both')
+                    ) ? $lead->status : 'new';
+                }
+
+                $delivery->campaign_id = $campaign->id;
+                $delivery->advertiser_id = $campaign->advertiser_id;
+                $delivery->delivery_mode = 'cron';
+                $delivery->status = 'pending';
+                $delivery->request_payload = $payload;
+                $delivery->attempt_count = 0;
+                $delivery->max_attempts = max(
+                    1,
+                    (int) $campaign->advertiser_retry_attempts
+                );
+                $delivery->last_http_status = null;
+                $delivery->last_response = null;
+                $delivery->last_error = null;
+                $delivery->next_attempt_at = now();
+                $delivery->last_attempt_at = null;
+                $delivery->locked_at = null;
+                $delivery->delivered_at = null;
+
+                $delivery->save();
+
+                return $delivery;
+            });
+        };
+
+        try {
+            $delivery = $updateDelivery();
+        } catch (QueryException $e) {
+            // Handle a concurrent request that created the unique lead record.
+            $delivery = $updateDelivery();
+        }
+
+        if (!$delivery) {
+            return array(
+                'success' => false,
+                'message' => 'Is lead ki advertiser delivery abhi processing mein hai. Thodi der baad retry karein.'
+            );
+        }
+
+        return array(
+            'success' => true,
+            'message' => 'Updated lead advertiser API ke liye cron queue mein add ho gayi hai.',
+            'delivery' => $delivery
+        );
+    }
+
 
     /**
      * Send one delivery.

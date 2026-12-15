@@ -4,16 +4,20 @@
 @section('content')
 <div class="container-fluid">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Lead Details #{{ $lead->id }}</h3>
+
         <div>
-            <h3>Lead Details</h3>
-            <p class="text-muted mb-0">
-                Reference: {{ $lead->lead_reference }}
-            </p>
+            <a href="{{ route('admin.leads.edit', $lead->id) }}"
+            class="btn btn-warning">
+                Edit Lead
+            </a>
+
+            <a href="{{ route('admin.leads.index') }}"
+            class="btn btn-secondary">
+                Back to Leads
+            </a>
         </div>
-        <a href="{{ route('admin.leads.index') }}" class="btn btn-secondary">
-            Back to Leads
-        </a>
     </div>
 
     <div class="row">
