@@ -61,15 +61,27 @@
                             @endif
                         </td>
                         <td>
-                            <form method="POST"
-                                  action="{{ route('admin.meta-integrations.toggle', $integration->id) }}"
-                                  onsubmit="return confirm('Change this integration status?');">
-                                @csrf
-                                <button type="submit"
-                                        class="btn btn-sm {{ $integration->status ? 'btn-danger' : 'btn-success' }}">
-                                    {{ $integration->status ? 'Disable' : 'Enable' }}
-                                </button>
-                            </form>
+                            <div class="d-flex">
+
+                                <a href="{{ route('admin.meta-integrations.edit', $integration->id) }}"
+                                class="btn btn-sm btn-warning mr-2">
+                                    Edit
+                                </a>
+
+                                <form method="POST"
+                                    action="{{ route('admin.meta-integrations.toggle', $integration->id) }}"
+                                    onsubmit="return confirm('Change this integration status?');">
+
+                                    @csrf
+
+                                    <button type="submit"
+                                            class="btn btn-sm {{ $integration->status ? 'btn-danger' : 'btn-success' }}">
+                                        {{ $integration->status ? 'Disable' : 'Enable' }}
+                                    </button>
+
+                                </form>
+
+                            </div>
                         </td>
                     </tr>
                 @empty

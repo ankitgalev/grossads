@@ -213,6 +213,13 @@ Route::prefix('admin')
         Route::post('/meta-integrations/{id}/toggle', [
             MetaIntegrationController::class, 'toggle'
         ])->whereNumber('id')->name('meta-integrations.toggle');
+        Route::get('/meta-integrations/{id}/edit', [
+            MetaIntegrationController::class, 'edit'
+        ])->whereNumber('id')->name('meta-integrations.edit');
+
+        Route::put('/meta-integrations/{id}', [
+            MetaIntegrationController::class, 'update'
+        ])->whereNumber('id')->name('meta-integrations.update');
 
         
 
